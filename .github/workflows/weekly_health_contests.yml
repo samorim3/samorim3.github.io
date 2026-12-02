@@ -9,7 +9,7 @@ on:
 
 jobs:
   check-contests:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
@@ -20,16 +20,34 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Configure legacy SSL support
+        run: |
+          sudo sed -i 's/CipherString = DEFAULT@SECLEVEL=2/CipherString = DEFAULT@SECLEVEL=1/g' /etc/ssl/openssl.cnf || true
+          sudo sed -i 's/SECLEVEL=2/SECLEVEL=1/g' /etc/ssl/openssl.cnf || true
+
+      - name: Install and start Tor daemon
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tor
+          sudo systemctl start tor
+          # Wait for Tor SOCKS port 9050 to become active
+          for i in $(seq 1 12); do
+            if nc -z 127.0.0.1 9050; then
+              echo "Tor daemon is ready on 127.0.0.1:9050"
+              break
+            fi
+            sleep 1
+          done
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install requests beautifulsoup4
+          pip install requests "requests[socks]" beautifulsoup4
 
       - name: Run health contests monitor
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        shell: bash
         run: |
           if [ "${{ github.event_name }}" = "schedule" ]; then
             echo "Triggered by cron schedule: applying --schedule-check"

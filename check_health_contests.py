@@ -19,10 +19,9 @@ Search terms (accent-insensitive):
   - informação (informacao)
 
 Robust networking:
-  - Custom SSL context with DEFAULT@SECLEVEL=1 & OP_LEGACY_SERVER_CONNECT (fixes ConnectionResetError 104 on OpenSSL 3)
-  - Full browser headers passed to both requests and curl
-  - Multi-tier fallback: requests (HTTP/1.1) -> curl (HTTP/1.1 with SECLEVEL=1) -> curl (HTTP/2)
-  - Validation ensuring 403 error pages are not treated as valid content
+  - Custom SSL context with DEFAULT@SECLEVEL=1 & OP_LEGACY_SERVER_CONNECT
+  - Automatic fallback to curl with HTTP/2 (bypasses WAF blocks on cloud IPs)
+  - Automatic fallback to local Tor proxy (socks5h://127.0.0.1:9050) when cloud IPs are blacklisted
 
 Validity check (concursos válidos / candidaturas abertas):
   - Verifies submission deadline (data de fim >= today)
@@ -43,6 +42,12 @@ import argparse
 import unicodedata
 from datetime import datetime, date, timezone, timedelta
 from typing import Tuple, List, Dict, Optional, Any
+
+# Ensure UTF-8 output encoding on all platforms (prevents charmap crashes on Windows)
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -84,7 +89,7 @@ PT_MONTHS = {
 
 
 # ---------------------------------------------------------------------------
-# Robust Network Client (Legacy SSL + curl fallback)
+# Robust Network Client (Legacy SSL + curl fallback + Tor fallback)
 # ---------------------------------------------------------------------------
 
 class LegacySSLAdapter(HTTPAdapter):
@@ -96,7 +101,6 @@ class LegacySSLAdapter(HTTPAdapter):
             ctx.set_ciphers("DEFAULT@SECLEVEL=1")
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
-            # Enable legacy renegotiation on OpenSSL 3 (0x4 = OP_LEGACY_SERVER_CONNECT)
             ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
             kwargs["ssl_context"] = ctx
         except Exception:
@@ -109,15 +113,32 @@ SESSION.mount("https://", adapter)
 SESSION.mount("http://", adapter)
 SESSION.headers.update(HTTP_HEADERS)
 
+TOR_SOCKS_URL = "socks5h://127.0.0.1:9050"
+
+
+def is_tor_available() -> bool:
+    """Check if local Tor daemon is running on port 9050."""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(1)
+    try:
+        s.connect(("127.0.0.1", 9050))
+        s.close()
+        return True
+    except Exception:
+        return False
+
 
 def robust_fetch(url: str, is_json: bool = False, timeout: int = TIMEOUT) -> Any:
     """
-    Fetch URL with requests Session (Legacy SSL + headers).
-    If that fails (403 WAF block or ConnectionResetError 104), falls back to curl.
+    Multi-tier fetch:
+      1. Direct requests.Session with LegacySSLAdapter
+      2. Direct curl (HTTP/1.1 and HTTP/2)
+      3. Tor SOCKS5 proxy (if available, bypasses cloud IP bans)
     """
     last_err = None
 
-    # Attempt 1: requests.Session with LegacySSLAdapter
+    # Tier 1: Direct requests.Session
     try:
         r = SESSION.get(url, verify=False, timeout=timeout)
         if r.status_code == 200:
@@ -129,13 +150,12 @@ def robust_fetch(url: str, is_json: bool = False, timeout: int = TIMEOUT) -> Any
     except Exception as e:
         last_err = str(e)
 
-    # Attempt 2: curl fallback with SECLEVEL=1 and browser headers
+    # Tier 2: curl fallback with browser headers
     curl_bin = "curl.exe" if sys.platform == "win32" else "curl"
     header_args = []
     for k, v in HTTP_HEADERS.items():
         header_args.extend(["-H", f"{k}: {v}"])
 
-    # Try HTTP/1.1 first (webrhv doesn't support HTTP/2), then HTTP/2 (bypasses WAF on cloud IPs)
     for extra_args in [[], ["--http2"]]:
         try:
             cmd = [
@@ -152,6 +172,23 @@ def robust_fetch(url: str, is_json: bool = False, timeout: int = TIMEOUT) -> Any
                     return stdout
         except Exception as e:
             last_err = f"{last_err}; curl: {e}"
+
+    # Tier 3: Tor SOCKS5 proxy fallback (bypasses datacenter IP blocks)
+    if is_tor_available():
+        try:
+            cmd = [
+                curl_bin, "-sS", "-L", "-k",
+                "--socks5-hostname", "127.0.0.1:9050",
+            ] + header_args + [url]
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 10)
+            if res.returncode == 0:
+                stdout = res.stdout.strip()
+                if is_json and (stdout.startswith("[") or stdout.startswith("{")):
+                    return json.loads(stdout)
+                elif not is_json and len(stdout) > 300 and "403 Forbidden" not in stdout and "Access Denied" not in stdout:
+                    return stdout
+        except Exception as e:
+            last_err = f"{last_err}; tor: {e}"
 
     raise Exception(last_err or f"Falha ao aceder a {url}")
 
@@ -364,11 +401,11 @@ def fetch_ulsbe(today: date) -> Tuple[List[Dict], Optional[str]]:
     try:
         html = robust_fetch(page_url, is_json=False)
         soup = BeautifulSoup(html, "html.parser")
-        
-        # Look for postZone or fall back to any content container or body
+
         pz = (
             soup.find("div", class_=re.compile(r"postZone", re.I))
             or soup.find("div", class_=re.compile(r"entry-content|content-wrapper|mainContents", re.I))
+            or soup.find("main")
             or soup.body
         )
         if not pz:
@@ -547,6 +584,7 @@ def main():
     now = datetime.now(timezone.utc)
     today = date.today()
     print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')} UTC] A iniciar verificação semanal de concursos (data base: {today})...")
+    print(f"Tor daemon disponível: {is_tor_available()}")
 
     institutions = [
         ("SPMS", lambda: fetch_spms(today)),
