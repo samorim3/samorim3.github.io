@@ -25,6 +25,73 @@
 
   <!-- Stylesheet -->
   <link rel="stylesheet" href="assets/css/modern.css?v=21" />
+  <style>
+    .results-table-container {
+      width: 100%;
+      overflow-x: auto;
+      margin: 24px 0;
+    }
+
+    .results-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 15px;
+      color: #cbd5e1;
+      text-align: left;
+    }
+
+    .results-table caption {
+      text-align: left;
+      color: #f8fafc;
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+
+    .results-table th,
+    .results-table td {
+      padding: 13px 16px;
+      border-bottom: 1px solid #293244;
+    }
+
+    .results-table th {
+      color: #f8fafc;
+      font-weight: 600;
+      background: #171d2b;
+    }
+
+    .results-table tbody tr:hover {
+      background: #171d2b;
+    }
+
+    .increase {
+      color: #f0a66a;
+      white-space: nowrap;
+    }
+
+    .decrease {
+      color: #79b5df;
+      white-space: nowrap;
+    }
+
+    .results-note {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-top: 12px;
+      line-height: 1.6;
+    }
+
+    @media (max-width: 600px) {
+      .results-table {
+        font-size: 13px;
+      }
+
+      .results-table th,
+      .results-table td {
+        padding: 11px 10px;
+      }
+    }
+  </style>
 </head>
 <body>
 
@@ -200,24 +267,79 @@
             </script>
           </div>
 
-          <p style="margin-bottom: 0.5rem;"><strong>At 5 minutes after vs. 5 minutes before:</strong></p>
-          <ul style="margin-top: 0; margin-bottom: 1.5rem; padding-left: 1.5rem; line-height: 1.6;">
-            <li>Match intensity drops 18% (p = 0.0002)</li>
-            <li>Pass accuracy drops 2.9% (p = 0.0004)</li>
-            <li>Aerial duels increase by 30% (p = 0.0003)</li>
-            <li>Goal kicks increase by 51% (p = 0.004)</li>
-            <li>Fouls rise (+25%, p = 0.04)</li>
-            <li>Accurate passes decrease by 10% (p = 0.015)</li>
-          </ul>
+          <div class="results-table-container">
+            <table class="results-table">
+              <caption>
+                Significant changes in match dynamics following hydration breaks
+              </caption>
 
-          <p style="margin-bottom: 0.5rem;"><strong>At 10 minutes after vs. 10 minutes before:</strong></p>
-          <ul style="margin-top: 0; margin-bottom: 2rem; padding-left: 1.5rem; line-height: 1.6;">
-            <li>Corners decrease by 31% (p = 0.0001)</li>
-            <li>Pass accuracy drops 2.1% (p = 0.0003)</li>
-            <li>Throw-ins increase by 19% (p = 0.004)</li>
-            <li>Match intensity drops 10.5% (p = 0.014)</li>
-            <li>Aerial duels increase by 16% (p = 0.010)</li>
-          </ul>
+              <thead>
+                <tr>
+                  <th>Match indicator</th>
+                  <th>5-minute window</th>
+                  <th>10-minute window</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <tr>
+                  <td>Match intensity</td>
+                  <td><span class="decrease">↓ 18%</span> (p = 0.0002)</td>
+                  <td><span class="decrease">↓ 10.5%</span> (p = 0.014)</td>
+                </tr>
+
+                <tr>
+                  <td>Pass accuracy</td>
+                  <td><span class="decrease">↓ 2.9%</span> (p = 0.0004)</td>
+                  <td><span class="decrease">↓ 2.1%</span> (p = 0.0003)</td>
+                </tr>
+
+                <tr>
+                  <td>Aerial duels</td>
+                  <td><span class="increase">↑ 30%</span> (p = 0.0003)</td>
+                  <td><span class="increase">↑ 16%</span> (p = 0.010)</td>
+                </tr>
+
+                <tr>
+                  <td>Goal kicks</td>
+                  <td><span class="increase">↑ 51%</span> (p = 0.004)</td>
+                  <td>—</td>
+                </tr>
+
+                <tr>
+                  <td>Fouls</td>
+                  <td><span class="increase">↑ 25%</span> (p = 0.04)</td>
+                  <td>—</td>
+                </tr>
+
+                <tr>
+                  <td>Accurate passes</td>
+                  <td><span class="decrease">↓ 10%</span> (p = 0.015)</td>
+                  <td>—</td>
+                </tr>
+
+                <tr>
+                  <td>Corners</td>
+                  <td>—</td>
+                  <td><span class="decrease">↓ 31%</span> (p = 0.0001)</td>
+                </tr>
+
+                <tr>
+                  <td>Throw-ins</td>
+                  <td>—</td>
+                  <td><span class="increase">↑ 19%</span> (p = 0.004)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p class="results-note">
+            Note: Only statistically significant results (p &lt; 0.05)
+            are presented. Arrows indicate the direction of change
+            relative to the corresponding pre-break window.
+            A dash indicates that no statistically significant
+            result was reported for that comparison.
+          </p>
 
           <p style="margin-top: 2rem;"><strong>Results for indicators related to offensive dynamics, with no statistically significant differences.</strong></p>
 
