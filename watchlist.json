@@ -4,11 +4,11 @@
     "name": "Adidas AG",
     "minBuy": 145,
     "maxSell": 0,
-    "lastPrice": 170.05,
+    "lastPrice": 164.95,
     "dgiScore": 47.0,
     "dgiVerdict": "Weak / High Risk",
     "dividendRate": 2.8,
-    "dividendYield": 1.65,
+    "dividendYield": 1.7,
     "exDividendDate": "2026-05-08"
   },
   {
@@ -16,11 +16,11 @@
     "name": "Nike, Inc.",
     "minBuy": 30,
     "maxSell": 0,
-    "lastPrice": 35.25,
+    "lastPrice": 34.09,
     "dgiScore": 60.0,
     "dgiVerdict": "Moderate / Neutral",
     "dividendRate": 1.64,
-    "dividendYield": 4.65,
+    "dividendYield": 4.81,
     "exDividendDate": "2027-01-04"
   },
   {
@@ -28,11 +28,11 @@
     "name": "Galp Energia",
     "minBuy": 18,
     "maxSell": 25,
-    "lastPrice": 19.0,
+    "lastPrice": 18.84,
     "dgiScore": 60.0,
     "dgiVerdict": "Moderate / Neutral",
     "dividendRate": 0.68,
-    "dividendYield": 3.58,
+    "dividendYield": 3.61,
     "exDividendDate": "2026-08-19"
   },
   {
@@ -40,11 +40,11 @@
     "name": "NVIDIA Corporation",
     "minBuy": 110,
     "maxSell": 0,
-    "lastPrice": 132.82,
+    "lastPrice": 125.57,
     "dgiScore": 80.0,
     "dgiVerdict": "Solid DGI Quality",
     "dividendRate": 1.0,
-    "dividendYield": 0.75,
+    "dividendYield": 0.8,
     "exDividendDate": "2026-12-23"
   },
   {
@@ -52,11 +52,11 @@
     "name": "LVMH Mo\u00ebt Hennessy Louis Vuitton",
     "minBuy": 380,
     "maxSell": 0,
-    "lastPrice": 395.85,
+    "lastPrice": 386.7,
     "dgiScore": 64.0,
     "dgiVerdict": "Moderate / Neutral",
     "dividendRate": 13.0,
-    "dividendYield": 3.28,
+    "dividendYield": 3.36,
     "exDividendDate": "2026-12-01"
   },
   {
@@ -64,11 +64,11 @@
     "name": "McDonald's Corporation",
     "minBuy": 230,
     "maxSell": 0,
-    "lastPrice": 282.3,
+    "lastPrice": 283.32,
     "dgiScore": 68.0,
     "dgiVerdict": "Moderate / Neutral",
     "dividendRate": 7.72,
-    "dividendYield": 2.73,
+    "dividendYield": 2.72,
     "exDividendDate": "2026-12-15"
   },
   {
@@ -76,11 +76,11 @@
     "name": "Danone S.A.",
     "minBuy": 55,
     "maxSell": 100,
-    "lastPrice": 68.34,
+    "lastPrice": 67.04,
     "dgiScore": 66.0,
     "dgiVerdict": "Moderate / Neutral",
     "dividendRate": 2.25,
-    "dividendYield": 3.29,
+    "dividendYield": 3.36,
     "exDividendDate": "2026-05-04"
   },
   {
@@ -88,11 +88,11 @@
     "name": "EDP, S.A.",
     "minBuy": 4.2,
     "maxSell": 10,
-    "lastPrice": 5.14,
+    "lastPrice": 5.13,
     "dgiScore": 50.0,
     "dgiVerdict": "Moderate / Neutral",
     "dividendRate": 0.21,
-    "dividendYield": 4.08,
+    "dividendYield": 4.09,
     "exDividendDate": "2026-05-05"
   },
   {
@@ -100,11 +100,11 @@
     "name": "ESSILORLUXOTTICA",
     "minBuy": 145,
     "maxSell": 500,
-    "lastPrice": 173.4,
+    "lastPrice": 170.45,
     "dgiScore": 83.0,
     "dgiVerdict": "Solid DGI Quality",
     "dividendRate": 4.0,
-    "dividendYield": 2.31,
+    "dividendYield": 2.35,
     "exDividendDate": "2026-05-05"
   },
   {
@@ -112,11 +112,11 @@
     "name": "Sanofi",
     "minBuy": 70,
     "maxSell": 150,
-    "lastPrice": 98.89,
+    "lastPrice": 97.3,
     "dgiScore": 75.0,
     "dgiVerdict": "Solid DGI Quality",
     "dividendRate": 4.12,
-    "dividendYield": 4.17,
+    "dividendYield": 4.23,
     "exDividendDate": "2026-05-05"
   },
   {
@@ -124,7 +124,7 @@
     "name": "Netflix, Inc.",
     "minBuy": 50,
     "maxSell": 100,
-    "lastPrice": 59.94,
+    "lastPrice": 59.99,
     "dgiScore": 40.0,
     "dgiVerdict": "Weak / High Risk",
     "dividendRate": 0.0,
@@ -136,11 +136,11 @@
     "name": "Alphabet Inc.",
     "minBuy": 250,
     "maxSell": 0,
-    "lastPrice": 282.54,
+    "lastPrice": 271.98,
     "dgiScore": 80.0,
     "dgiVerdict": "Solid DGI Quality",
     "dividendRate": 0.88,
-    "dividendYield": 0.31,
+    "dividendYield": 0.32,
     "exDividendDate": "2026-12-14"
   },
   {
@@ -148,11 +148,11 @@
     "name": "Coloplast B A/S",
     "minBuy": 390,
     "maxSell": 1000,
-    "lastPrice": 491.6,
+    "lastPrice": 474.0,
     "dgiScore": 58.0,
     "dgiVerdict": "Moderate / Neutral",
     "dividendRate": 23.0,
-    "dividendYield": 4.68,
+    "dividendYield": 4.85,
     "exDividendDate": "2026-12-02"
   },
   {
@@ -160,11 +160,11 @@
     "name": "Koninklijke Ahold Delhaize N.V.",
     "minBuy": 30,
     "maxSell": 100,
-    "lastPrice": 35.4,
+    "lastPrice": 35.49,
     "dgiScore": 66.0,
     "dgiVerdict": "Moderate / Neutral",
     "dividendRate": 1.24,
-    "dividendYield": 3.5,
+    "dividendYield": 3.49,
     "exDividendDate": "2026-08-07"
   },
   {
@@ -172,23 +172,23 @@
     "name": "International Business Machines Corporation",
     "minBuy": 200,
     "maxSell": 0,
-    "lastPrice": 283.59,
+    "lastPrice": 278.38,
     "dgiScore": 58.0,
     "dgiVerdict": "Moderate / Neutral",
     "dividendRate": 6.76,
-    "dividendYield": 2.38,
-    "exDividendDate": "2026-12-10"
+    "dividendYield": 2.43,
+    "exDividendDate": "2026-11-10"
   },
   {
     "ticker": "XTB.WA",
     "name": "XTB",
     "minBuy": 100,
     "maxSell": 0,
-    "lastPrice": 116.33999633789062,
+    "lastPrice": 114.22,
     "dgiScore": 60.0,
     "dgiVerdict": "Moderate / Neutral",
     "dividendRate": 4.07,
-    "dividendYield": 3.5,
+    "dividendYield": 3.56,
     "exDividendDate": "2026-06-12"
   },
   {
@@ -196,7 +196,7 @@
     "name": "Advanced Micro Devices, Inc.",
     "minBuy": 200,
     "maxSell": 700,
-    "lastPrice": 437.85,
+    "lastPrice": 407.45,
     "dgiScore": 40.0,
     "dgiVerdict": "Weak / High Risk",
     "dividendRate": 0.0,
@@ -208,11 +208,11 @@
     "name": "Nintendo Co., Ltd.",
     "minBuy": 40,
     "maxSell": 0,
-    "lastPrice": 50.42,
+    "lastPrice": 50.22,
     "dgiScore": 66.0,
     "dgiVerdict": "Moderate / Neutral",
     "dividendRate": 1.4,
-    "dividendYield": 2.78,
+    "dividendYield": 2.79,
     "exDividendDate": "2027-03-30"
   },
   {
@@ -220,11 +220,11 @@
     "name": "SU.PA",
     "minBuy": 215,
     "maxSell": 800,
-    "lastPrice": 229.9,
+    "lastPrice": 228.55,
     "dgiScore": 80.0,
     "dgiVerdict": "Solid DGI Quality",
     "dividendRate": 4.2,
-    "dividendYield": 1.83,
+    "dividendYield": 1.84,
     "exDividendDate": "2026-05-11",
     "status": "HOLD"
   },
@@ -233,11 +233,11 @@
     "name": "Caterpillar Inc.",
     "minBuy": 500,
     "maxSell": 0,
-    "lastPrice": 574.87,
+    "lastPrice": 530.2,
     "dgiScore": 74.0,
     "dgiVerdict": "Solid DGI Quality",
     "dividendRate": 6.52,
-    "dividendYield": 1.13,
+    "dividendYield": 1.23,
     "exDividendDate": "2026-10-26",
     "status": "HOLD"
   },
@@ -246,11 +246,11 @@
     "name": "Broadcom Inc.",
     "minBuy": 302,
     "maxSell": 0,
-    "lastPrice": 316.37,
+    "lastPrice": 322.66,
     "dgiScore": 80.0,
     "dgiVerdict": "Solid DGI Quality",
     "dividendRate": 2.6,
-    "dividendYield": 0.82,
+    "dividendYield": 0.81,
     "exDividendDate": "2026-09-21"
   }
 ]
