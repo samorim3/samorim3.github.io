@@ -374,6 +374,65 @@
             The closest is touches in the box at 5 minutes (&minus;16%, p = 0.083).
           </p>
 
+          <hr style="border: 0; border-top: 1px solid var(--border-card); margin: 3.5rem 0 2.5rem;" />
+
+          <h3>Temperature</h3>
+
+          <p>
+            Data collection also recorded the temperature for each match. When analyzing match temperatures across the tournament, one variable&mdash;<em>shots inside the box</em>&mdash;showed significant differences depending on match temperature. This effect is particularly noticeable in the second half of matches played at temperatures above 31 &deg;C.
+          </p>
+
+          <div id="vis-container-temp" style="margin: 1.5rem 0;">
+            <p style="font-size: 17px; font-weight: 600; margin: 0 0 4px; color: var(--text-main);">
+              Shots inside the box, 10 minutes after vs 10 before the hydration break
+            </p>
+            <p style="font-size: 13px; color: var(--text-secondary); margin: 0 0 12px; line-height: 1.4;">
+              Mean change per window (both teams) by match temperature band, for each half.
+            </p>
+            <div style="display:flex;flex-wrap:wrap;gap:18px;margin-bottom:8px;font-size:13px;color:var(--text-secondary);">
+              <span style="display:flex;align-items:center;gap:6px;"><span style="width:12px;height:12px;border-radius:2px;background:#2a78d6;display:inline-block;"></span>1st half</span>
+              <span style="display:flex;align-items:center;gap:6px;"><span style="width:12px;height:12px;border-radius:2px;background:#eb6834;display:inline-block;"></span>2nd half</span>
+            </div>
+            <div style="position:relative;width:100%;height:360px;">
+              <canvas id="c4" role="img" aria-label="Grouped bars of the mean change in shots inside the box after the break by temperature band. In the second half the change is negative in cool and moderate matches (-0.59 and -0.51) and positive in hot matches (+1.08); in the first half it is close to zero."></canvas>
+            </div>
+            <p style="font-size: 12px; color: var(--text-muted); margin: 10px 0 0; line-height: 1.4;">
+              Temperature bands: Cool &le;23 &deg;C (35 matches) &middot; Moderate 23&ndash;31 &deg;C (41) &middot; Hot &gt;31 &deg;C (27). Change = shots in the 10 minutes after the break minus the 10 minutes before. Correlation with temperature in the 2nd half: Spearman &rho; = 0.34 (p = 0.001); 1st half: &rho; = 0.07 (p = 0.50). Exploratory result, no multiple-testing correction.
+            </p>
+            <script>
+              (function() {
+                const muted = getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim() || '#94a3b8';
+                const grid = 'rgba(137,135,129,.2)';
+                new Chart(document.getElementById('c4'), {
+                  type: 'bar',
+                  data: {
+                    labels: ['Cool (≤23 °C)', 'Moderate (23–31 °C)', 'Hot (>31 °C)'],
+                    datasets: [
+                      { label: '1st half', data: [-0.06, 0.29, 0.11], backgroundColor: '#2a78d6', borderRadius: 4 },
+                      { label: '2nd half', data: [-0.59, -0.51, 1.08], backgroundColor: '#eb6834', borderRadius: 4 }
+                    ]
+                  },
+                  options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                      legend: { display: false },
+                      tooltip: {
+                        callbacks: {
+                          label: c => c.dataset.label + ': ' + (c.parsed.y > 0 ? '+' : '') + c.parsed.y.toFixed(2)
+                        }
+                      }
+                    },
+                    scales: {
+                      x: { title: { display: true, text: 'Match temperature band', color: muted }, ticks: { color: muted }, grid: { display: false } },
+                      y: { title: { display: true, text: 'Mean change in shots (after − before)', color: muted }, ticks: { color: muted }, grid: { color: grid } }
+                    }
+                  }
+                });
+              })();
+            </script>
+          </div>
+
         </article>
       </div>
     </section>
