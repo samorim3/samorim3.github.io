@@ -50,7 +50,7 @@
   {
     "ticker": "MC.PA",
     "name": "LVMH Moët Hennessy Louis Vuitton",
-    "minBuy": 380,
+    "minBuy": 350,
     "maxSell": 0,
     "lastPrice": 369.8,
     "dgiScore": 64,
