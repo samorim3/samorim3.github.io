@@ -8,7 +8,11 @@ let cachedCookie = null;
 let cachedCrumb = null;
 let cachedCrumbTime = 0;
 
+let cachedSecTickers = null;
+let cachedSecTickersTime = 0;
+
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+const SEC_USER_AGENT = "PortfolioDGIApp samuel.amorim@gmail.com";
 
 export default {
   async fetch(request, env, ctx) {
@@ -124,11 +128,23 @@ export default {
       }
     }
 
-    // 3. Fetch Fundamentals & Timeseries in parallel via Yahoo Finance
+    // 3. Fetch Fundamentals & Timeseries in parallel via Yahoo Finance + SEC EDGAR (for US stocks)
     let fundamentals = null;
     try {
-      const crumbInfo = await getCrumb();
-      if (crumbInfo && crumbInfo.crumb && crumbInfo.cookie) {
+      const secTask = (async () => {
+        try {
+          const cik = await getSecCik(targetTicker);
+          if (!cik) return null;
+          return await fetchSecFundamentals(cik);
+        } catch (e) {
+          console.warn("SEC EDGAR Fetch Error:", e);
+          return null;
+        }
+      })();
+
+      const yahooTask = (async () => {
+        const crumbInfo = await getCrumb();
+        if (!crumbInfo || !crumbInfo.crumb || !crumbInfo.cookie) return null;
         const modules = "financialData,defaultKeyStatistics,summaryDetail,incomeStatementHistory,calendarEvents";
         const qsUrl = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(targetTicker)}?modules=${modules}&crumb=${encodeURIComponent(crumbInfo.crumb)}`;
         
@@ -153,9 +169,14 @@ export default {
           tsResult = tsData?.timeseries?.result;
         }
 
-        if (qsResult) {
-          fundamentals = parseFundamentals(qsResult, tsResult);
-        }
+        return qsResult ? { qsResult, tsResult } : null;
+      })();
+
+      const [yahooData, secData] = await Promise.all([yahooTask, secTask]);
+      if (yahooData?.qsResult) {
+        fundamentals = parseFundamentals(yahooData.qsResult, yahooData.tsResult, secData);
+      } else if (secData) {
+        fundamentals = parseFundamentals({}, null, secData);
       }
     } catch (err) {
       console.warn("Fundamentals Fetch Error:", err);
@@ -244,9 +265,9 @@ async function getCrumb() {
 }
 
 /**
- * Parses raw Yahoo Finance modules into clean institutional fundamental ratios
+ * Parses raw Yahoo Finance modules + optional SEC EDGAR 10-K data into clean institutional fundamental ratios
  */
-function parseFundamentals(qs, tsResult) {
+function parseFundamentals(qs, tsResult, secData = null) {
   const fd = qs.financialData || {};
   const ks = qs.defaultKeyStatistics || {};
   const sd = qs.summaryDetail || {};
@@ -445,7 +466,32 @@ function parseFundamentals(qs, tsResult) {
     else if (mcapRaw >= 1e6) mcap = (mcapRaw / 1e6).toFixed(2) + "M";
   }
 
+  // 8. Hybrid Validation / Override with Official SEC EDGAR 10-K Data (for US stocks)
+  let dataSource = "Yahoo Finance";
+  if (secData) {
+    dataSource = "SEC EDGAR (10-K) + Yahoo Finance";
+    if (secData.revCagr5y != null) revCagr5y = secData.revCagr5y;
+    if (secData.niCagr5y != null) niCagr5y = secData.niCagr5y;
+    if (secData.margin != null) margin = secData.margin;
+    if (secData.roe != null) roe = secData.roe;
+    if (secData.roic != null) roic = secData.roic;
+    if (secData.fcf != null) {
+      fcf = secData.fcf;
+      if (fcf > 0 && shares != null && activeOrdRate != null && activeOrdRate > 0) {
+        fcfPayout = +(((shares * activeOrdRate) / fcf) * 100).toFixed(1);
+      }
+      if (fcf > 0 && shares != null && ltmTotalDivRate != null && ltmTotalDivRate > 0) {
+        fcfPayoutTotal = +(((shares * ltmTotalDivRate) / fcf) * 100).toFixed(1);
+      }
+    }
+    if (secData.sharesChange5y != null) {
+      sharesChange5y = secData.sharesChange5y;
+      sharesCagr5y = secData.sharesCagr5y;
+    }
+  }
+
   return {
+    dataSource,
     pe,
     forwardPe,
     roe,
@@ -472,5 +518,235 @@ function parseFundamentals(qs, tsResult) {
     sharesCagr5y,
     exDividendDate,
     mcap
+  };
+}
+
+/**
+ * Resolves a US stock ticker to its 10-digit SEC CIK (cached for 24 hours).
+ * Returns null immediately for international tickers with exchange suffixes (e.g. .AS, .LS, .L).
+ */
+async function getSecCik(ticker) {
+  if (!ticker) return null;
+  const upper = ticker.toUpperCase();
+  // Skip international exchange suffixes (.AS, .LS, .MC, .DE, .SW, .L, .PA, etc.)
+  if (upper.includes(".") && !/\.(A|B|C)$/.test(upper)) {
+    return null;
+  }
+
+  const now = Date.now();
+  if (!cachedSecTickers || (now - cachedSecTickersTime) > 86400000) {
+    const res = await fetch("https://www.sec.gov/files/company_tickers.json", {
+      headers: { "User-Agent": SEC_USER_AGENT }
+    });
+    if (!res.ok) return null;
+    const rawMap = await res.json();
+    const map = {};
+    for (const key in rawMap) {
+      const entry = rawMap[key];
+      if (entry && entry.ticker && entry.cik_str != null) {
+        map[entry.ticker.toUpperCase()] = String(entry.cik_str).padStart(10, "0");
+      }
+    }
+    cachedSecTickers = map;
+    cachedSecTickersTime = now;
+  }
+
+  return cachedSecTickers[upper] || cachedSecTickers[upper.replace(".", "-")] || cachedSecTickers[upper.replace("-", ".")] || null;
+}
+
+/**
+ * Extracts a deduplicated annual (10-K) XBRL series keyed by period end year,
+ * keeping the most recently filed (restated / split-adjusted) figure for each year.
+ */
+function extractSecAnnualSeries(usGaap, tags, unit = "USD", isInstant = false) {
+  const byYear = {};
+  for (const tag of tags) {
+    const entries = usGaap?.[tag]?.units?.[unit];
+    if (!Array.isArray(entries)) continue;
+    for (const x of entries) {
+      if (x.form !== "10-K" || !x.end || typeof x.val !== "number") continue;
+      if (!isInstant) {
+        if (!x.start) continue;
+        const days = (Date.parse(x.end) - Date.parse(x.start)) / 86400000;
+        if (days < 300) continue;
+      }
+      const yr = x.end.slice(0, 4);
+      const filed = x.filed || "";
+      if (!byYear[yr] || filed > byYear[yr].filed) {
+        byYear[yr] = { yr, end: x.end, filed, val: x.val };
+      }
+    }
+  }
+  return Object.values(byYear).sort((a, b) => a.end.localeCompare(b.end));
+}
+
+/**
+ * Fetches official 10-K XBRL CompanyFacts from SEC EDGAR and computes verified fundamentals.
+ */
+async function fetchSecFundamentals(cik) {
+  const res = await fetch(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`, {
+    headers: { "User-Agent": SEC_USER_AGENT }
+  });
+  if (!res.ok) return null;
+
+  const json = await res.json();
+  const usGaap = json?.facts?.["us-gaap"];
+  if (!usGaap) return null;
+
+  const revSeries = extractSecAnnualSeries(usGaap, [
+    "Revenues",
+    "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "SalesRevenueNet"
+  ], "USD", false).slice(-5);
+
+  const niSeries = extractSecAnnualSeries(usGaap, [
+    "NetIncomeLoss",
+    "ProfitLoss"
+  ], "USD", false).slice(-5);
+
+  const opIncSeries = extractSecAnnualSeries(usGaap, [
+    "OperatingIncomeLoss"
+  ], "USD", false).slice(-3);
+
+  const ocfSeries = extractSecAnnualSeries(usGaap, [
+    "NetCashProvidedByUsedInOperatingActivities"
+  ], "USD", false).slice(-3);
+
+  const capexSeries = extractSecAnnualSeries(usGaap, [
+    "PaymentsToAcquirePropertyPlantAndEquipment",
+    "PaymentsToAcquireProductiveAssets"
+  ], "USD", false).slice(-3);
+
+  const cashSeries = extractSecAnnualSeries(usGaap, [
+    "CashAndCashEquivalentsAtCarryingValue"
+  ], "USD", true).slice(-2);
+
+  const debtSeries = extractSecAnnualSeries(usGaap, [
+    "LongTermDebtNoncurrent",
+    "LongTermDebt"
+  ], "USD", true).slice(-2);
+
+  const equitySeries = extractSecAnnualSeries(usGaap, [
+    "StockholdersEquity",
+    "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+  ], "USD", true).slice(-2);
+
+  const taxSeries = extractSecAnnualSeries(usGaap, [
+    "IncomeTaxExpenseBenefit"
+  ], "USD", false).slice(-2);
+
+  const preTaxSeries = extractSecAnnualSeries(usGaap, [
+    "IncomeBeforeTax",
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"
+  ], "USD", false).slice(-2);
+
+  const sharesSeries = extractSecAnnualSeries(usGaap, [
+    "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageNumberOfSharesOutstandingBasic"
+  ], "shares", false).slice(-5);
+
+  let revCagr5y = null;
+  if (revSeries.length >= 2) {
+    const first = revSeries[0].val;
+    const last = revSeries[revSeries.length - 1].val;
+    const yrs = revSeries.length - 1;
+    if (first > 0 && last > 0 && yrs > 0) {
+      revCagr5y = +((Math.pow(last / first, 1 / yrs) - 1) * 100).toFixed(1);
+    }
+  }
+
+  let niCagr5y = null;
+  if (niSeries.length >= 2) {
+    const first = niSeries[0].val;
+    const last = niSeries[niSeries.length - 1].val;
+    const yrs = niSeries.length - 1;
+    if (first > 0 && last > 0 && yrs > 0) {
+      niCagr5y = +((Math.pow(last / first, 1 / yrs) - 1) * 100).toFixed(1);
+    }
+  }
+
+  let margin = null;
+  if (opIncSeries.length > 0 && revSeries.length > 0) {
+    const op = opIncSeries[opIncSeries.length - 1];
+    const rev = revSeries.find(r => r.yr === op.yr) || revSeries[revSeries.length - 1];
+    if (rev && rev.val > 0) {
+      margin = +((op.val / rev.val) * 100).toFixed(1);
+    }
+  }
+
+  let roe = null;
+  if (niSeries.length > 0 && equitySeries.length > 0) {
+    const ni = niSeries[niSeries.length - 1];
+    const eq = equitySeries[equitySeries.length - 1];
+    if (eq.val > 0) {
+      roe = +((ni.val / eq.val) * 100).toFixed(1);
+    }
+  }
+
+  let fcf = null;
+  if (ocfSeries.length > 0) {
+    const ocf = ocfSeries[ocfSeries.length - 1];
+    const capex = capexSeries.find(c => c.yr === ocf.yr);
+    fcf = ocf.val - (capex ? Math.abs(capex.val) : 0);
+  }
+
+  let roic = null;
+  if (opIncSeries.length > 0 && equitySeries.length > 0) {
+    const op = opIncSeries[opIncSeries.length - 1].val;
+    const eq = equitySeries[equitySeries.length - 1].val;
+    const debt = debtSeries.length > 0 ? debtSeries[debtSeries.length - 1].val : 0;
+    const cash = cashSeries.length > 0 ? cashSeries[cashSeries.length - 1].val : 0;
+    const invCap = eq + debt - cash;
+
+    let taxRate = 0.21;
+    if (taxSeries.length > 0 && preTaxSeries.length > 0) {
+      const tx = taxSeries[taxSeries.length - 1].val;
+      const pt = preTaxSeries[preTaxSeries.length - 1].val;
+      if (pt > 0) {
+        const calc = tx / pt;
+        if (calc >= 0 && calc <= 0.45) taxRate = calc;
+      }
+    }
+
+    if (invCap > 0) {
+      roic = +(((op * (1 - taxRate)) / invCap) * 100).toFixed(1);
+    }
+  }
+
+  let sharesChange5y = null;
+  let sharesCagr5y = null;
+  if (sharesSeries.length >= 2) {
+    const adjusted = sharesSeries.map(s => s.val);
+    for (let i = 1; i < adjusted.length; i++) {
+      const ratio = adjusted[i] / adjusted[i - 1];
+      for (const split of [50, 20, 15, 10, 9, 8, 7, 6, 5, 4, 3, 2]) {
+        if (Math.abs(ratio - split) / split < 0.08) {
+          for (let j = 0; j < i; j++) adjusted[j] *= split;
+          break;
+        }
+        if (Math.abs(ratio - (1 / split)) / (1 / split) < 0.08) {
+          for (let j = 0; j < i; j++) adjusted[j] /= split;
+          break;
+        }
+      }
+    }
+    const first = adjusted[0];
+    const last = adjusted[adjusted.length - 1];
+    const yrs = adjusted.length - 1;
+    if (first > 0 && last > 0 && yrs > 0) {
+      sharesChange5y = +(((last - first) / first) * 100).toFixed(1);
+      sharesCagr5y = +((Math.pow(last / first, 1 / yrs) - 1) * 100).toFixed(1);
+    }
+  }
+
+  return {
+    revCagr5y,
+    niCagr5y,
+    margin,
+    roe,
+    roic,
+    fcf,
+    sharesChange5y,
+    sharesCagr5y
   };
 }

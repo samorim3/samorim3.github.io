@@ -1703,7 +1703,8 @@ payout_label = <span style="color: #86efac;">"FCF"</span> <span style="color: #7
 							scores: { p1: p1, p2: hasFund ? p2 : null, p3: hasFund ? p3 : null, p4: hasFund ? p4 : null, p5: p5, total: totalScore },
 							verdict: verdict,
 							verdictIcon: verdictIcon,
-							summary: summaryText
+							summary: summaryText,
+							dataSource: fund.dataSource || "Yahoo Finance"
 						};
 
 						currentDgiData = dynamicData;
@@ -1795,7 +1796,10 @@ payout_label = <span style="color: #86efac;">"FCF"</span> <span style="color: #7
 						if (nameEl) nameEl.innerHTML = data.name + ' <span id="dgiCompTicker" style="color: #475569; font-size: 1rem; font-weight: 600;">(' + data.ticker + ')</span>';
 						
 						const secEl = document.getElementById('dgiCompSector');
-						if (secEl) secEl.innerText = (data.sector || '--') + ' | ' + (data.currency || 'USD');
+						if (secEl) {
+							const srcLabel = data.dataSource ? (' | ' + (data.dataSource.includes('SEC EDGAR') ? '🏛️ ' : '🌐 ') + data.dataSource) : '';
+							secEl.innerText = (data.sector || '--') + ' | ' + (data.currency || 'USD') + srcLabel;
+						}
 						
 						const priceEl = document.getElementById('dgiCompPrice');
 						if (priceEl) priceEl.innerText = formatPriceWithCurrency(data.price, data.symbol);

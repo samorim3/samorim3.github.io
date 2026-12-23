@@ -11,8 +11,123 @@ import os
 import sys
 import io
 import argparse
+import threading
+import urllib.request
+from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import yfinance as yf
+
+SEC_USER_AGENT = "PortfolioDGIApp samuel.amorim@gmail.com"
+_SEC_CIK_MAP = None
+_SEC_LOCK = threading.Lock()
+
+def get_sec_cik_map():
+    """Fetches and caches the SEC EDGAR ticker -> 10-digit CIK map."""
+    global _SEC_CIK_MAP
+    if _SEC_CIK_MAP is not None:
+        return _SEC_CIK_MAP
+    with _SEC_LOCK:
+        if _SEC_CIK_MAP is not None:
+            return _SEC_CIK_MAP
+        try:
+            req = urllib.request.Request(
+                "https://www.sec.gov/files/company_tickers.json",
+                headers={"User-Agent": SEC_USER_AGENT}
+            )
+            with urllib.request.urlopen(req, timeout=15) as r:
+                raw = json.loads(r.read().decode("utf-8"))
+            mapping = {}
+            for entry in raw.values():
+                t = entry.get("ticker")
+                c = entry.get("cik_str")
+                if t and c is not None:
+                    mapping[t.upper()] = str(c).zfill(10)
+            _SEC_CIK_MAP = mapping
+        except Exception:
+            _SEC_CIK_MAP = {}
+    return _SEC_CIK_MAP
+
+def _extract_sec_annual(us_gaap, tags, unit="USD", is_instant=False):
+    by_year = {}
+    for tag in tags:
+        entries = us_gaap.get(tag, {}).get("units", {}).get(unit, [])
+        for x in entries:
+            if x.get("form") != "10-K" or not x.get("end") or x.get("val") is None:
+                continue
+            end_str = x["end"]
+            if not is_instant:
+                start_str = x.get("start")
+                if not start_str:
+                    continue
+                try:
+                    d1 = datetime.strptime(start_str, "%Y-%m-%d")
+                    d2 = datetime.strptime(end_str, "%Y-%m-%d")
+                    if (d2 - d1).days < 300:
+                        continue
+                except Exception:
+                    continue
+            yr = end_str[:4]
+            filed = x.get("filed", "")
+            if yr not in by_year or filed > by_year[yr][0]:
+                by_year[yr] = (filed, end_str, float(x["val"]))
+    return sorted([(yr, v[1], v[2]) for yr, v in by_year.items()], key=lambda t: t[1])
+
+def fetch_sec_fundamentals(ticker):
+    """Fetches official 10-K XBRL fundamentals from SEC EDGAR for US tickers."""
+    cik_map = get_sec_cik_map()
+    upper = ticker.upper()
+    cik = cik_map.get(upper) or cik_map.get(upper.replace(".", "-")) or cik_map.get(upper.replace("-", "."))
+    if not cik:
+        return None
+    try:
+        req = urllib.request.Request(
+            f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json",
+            headers={"User-Agent": SEC_USER_AGENT}
+        )
+        with urllib.request.urlopen(req, timeout=12) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        us_gaap = data.get("facts", {}).get("us-gaap", {})
+        if not us_gaap:
+            return None
+
+        rev = _extract_sec_annual(us_gaap, ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet"], "USD", False)
+        op_inc = _extract_sec_annual(us_gaap, ["OperatingIncomeLoss"], "USD", False)
+        ocf = _extract_sec_annual(us_gaap, ["NetCashProvidedByUsedInOperatingActivities"], "USD", False)
+        capex = _extract_sec_annual(us_gaap, ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"], "USD", False)
+        equity = _extract_sec_annual(us_gaap, ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"], "USD", True)
+        debt = _extract_sec_annual(us_gaap, ["LongTermDebtNoncurrent", "LongTermDebt"], "USD", True)
+        cash = _extract_sec_annual(us_gaap, ["CashAndCashEquivalentsAtCarryingValue"], "USD", True)
+        tax = _extract_sec_annual(us_gaap, ["IncomeTaxExpenseBenefit"], "USD", False)
+        pretax = _extract_sec_annual(us_gaap, ["IncomeBeforeTax", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"], "USD", False)
+
+        result = {}
+        if ocf:
+            last_ocf = ocf[-1]
+            cap_match = next((c[2] for c in capex if c[0] == last_ocf[0]), 0.0)
+            result["fcf"] = last_ocf[2] - abs(cap_match)
+
+        if op_inc and rev:
+            last_op = op_inc[-1]
+            rev_match = next((r[2] for r in rev if r[0] == last_op[0]), rev[-1][2])
+            if rev_match > 0:
+                result["margin"] = (last_op[2] / rev_match) * 100.0
+
+        if op_inc and equity:
+            eq_val = equity[-1][2]
+            debt_val = debt[-1][2] if debt else 0.0
+            cash_val = cash[-1][2] if cash else 0.0
+            inv_cap = eq_val + debt_val - cash_val
+            tax_rate = 0.21
+            if tax and pretax and pretax[-1][2] > 0:
+                calc_tax = tax[-1][2] / pretax[-1][2]
+                if 0.0 <= calc_tax <= 0.45:
+                    tax_rate = calc_tax
+            if inv_cap > 0:
+                result["roic"] = ((op_inc[-1][2] * (1.0 - tax_rate)) / inv_cap) * 100.0
+
+        return result if result else None
+    except Exception:
+        return None
 
 # Ensure UTF-8 output encoding for Windows terminals
 if hasattr(sys.stdout, 'buffer'):
@@ -102,8 +217,16 @@ def analyze_company(item):
     else:
         p1 = 2.0
 
+    # Hybrid Source: Use official SEC EDGAR 10-K fundamentals for US companies
+    sec_data = None
+    data_source = "Yahoo Finance"
+    if country == "USA" or index_name == "S&P 500":
+        sec_data = fetch_sec_fundamentals(ticker)
+        if sec_data:
+            data_source = "SEC EDGAR (10-K) + Yahoo Finance"
+
     # 2. Payout Ratio on FCF & EPS
-    fcf = info.get("freeCashflow")
+    fcf = sec_data.get("fcf") if (sec_data and sec_data.get("fcf") is not None) else info.get("freeCashflow")
     shares = info.get("sharesOutstanding")
     fcf_payout = None
 
@@ -157,8 +280,8 @@ def analyze_company(item):
 
     # 4. Quality: ROIC & Operating Margin
     roe = (info.get("returnOnEquity") or 0.0) * 100.0
-    margin = (info.get("operatingMargins") or 0.0) * 100.0
-    roic = roe * 0.7 if roe > 0 else 0.0  # Conservative institutional proxy
+    margin = sec_data.get("margin") if (sec_data and sec_data.get("margin") is not None) else ((info.get("operatingMargins") or 0.0) * 100.0)
+    roic = sec_data.get("roic") if (sec_data and sec_data.get("roic") is not None) else (roe * 0.7 if roe > 0 else 0.0)
 
     roic_pts = 10.0 if roic >= 12.0 else (7.0 if roic >= 8.0 else (4.0 if roic >= 4.0 else 0.0))
     margin_pts = 10.0 if margin >= 15.0 else (7.0 if margin >= 10.0 else (4.0 if margin >= 5.0 else 0.0))
@@ -233,6 +356,7 @@ def analyze_company(item):
         "country": country,
         "index": index_name,
         "sector": info.get("sector") or sector or "General",
+        "dataSource": data_source,
         "price": round(float(price), 2),
         "currency": currency,
         "symChar": sym_char,
