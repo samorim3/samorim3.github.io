@@ -261,7 +261,7 @@ def lisbon_hour() -> int:
 # Institution Fetchers
 # ---------------------------------------------------------------------------
 
-def fetch_spms(today: date) -> Tuple[List[Dict], Optional[str]]:
+def fetch_spms(today: date) -> Tuple[List[Dict], Optional[str], int]:
     """SPMS via WebRHV JSON API."""
     url = "https://webrhv.min-saude.pt/recrutamento/api/v1/anuncios/instituicoes/MTMzMA"
     page_url = "https://www.spms.min-saude.pt/recrutamento/"
@@ -269,7 +269,7 @@ def fetch_spms(today: date) -> Tuple[List[Dict], Optional[str]]:
     try:
         data = robust_fetch(url, is_json=True)
         if not isinstance(data, list):
-            return [], "Resposta inválida da API WebRHV"
+            return [], "Resposta inválida da API WebRHV", 0
 
         for item in data:
             title = item.get("titulo") or item.get("designacao") or ""
@@ -289,15 +289,16 @@ def fetch_spms(today: date) -> Tuple[List[Dict], Optional[str]]:
                 "link": page_url,
                 "deadline": dt_fim.strftime("%d/%m/%Y") if dt_fim else "A decorrer",
             })
-        return matches, None
+        return matches, None, len(data)
     except Exception as e:
-        return [], str(e)
+        return [], str(e), 0
 
 
-def fetch_wm_smile(name: str, base_url: str, today: date) -> Tuple[List[Dict], Optional[str]]:
+def fetch_wm_smile(name: str, base_url: str, today: date) -> Tuple[List[Dict], Optional[str], int]:
     """Fetch from WM Smile (CHMA, Hospital de Braga, ULSPVVC)."""
     url = f"{base_url}/processos-ativos"
     matches = []
+    scanned = 0
     try:
         html = robust_fetch(url, is_json=False)
         soup = BeautifulSoup(html, "html.parser")
@@ -307,6 +308,7 @@ def fetch_wm_smile(name: str, base_url: str, today: date) -> Tuple[List[Dict], O
             title_a = li.find("a", href=re.compile(r"recruitment_process_id"))
             if not title_a:
                 continue
+            scanned += 1
 
             title = title_a.get_text(strip=True)
             link = f"{base_url}{title_a['href']}" if title_a['href'].startswith("/") else title_a['href']
@@ -327,12 +329,12 @@ def fetch_wm_smile(name: str, base_url: str, today: date) -> Tuple[List[Dict], O
                 "link": link,
                 "deadline": deadline.strftime("%d/%m/%Y") if deadline else "Em curso",
             })
-        return matches, None
+        return matches, None, scanned
     except Exception as e:
-        return [], str(e)
+        return [], str(e), scanned
 
 
-def fetch_ulssa(today: date) -> Tuple[List[Dict], Optional[str]]:
+def fetch_ulssa(today: date) -> Tuple[List[Dict], Optional[str], int]:
     """ULSSA - Técnicos Superiores e Informáticos."""
     urls = [
         ("Técnicos Superiores", "https://www.ulssa.pt/recrutamento/tecnicos-superiores"),
@@ -340,6 +342,7 @@ def fetch_ulssa(today: date) -> Tuple[List[Dict], Optional[str]]:
     ]
     matches = []
     errors = []
+    scanned = 0
 
     for category, page_url in urls:
         try:
@@ -347,6 +350,7 @@ def fetch_ulssa(today: date) -> Tuple[List[Dict], Optional[str]]:
             soup = BeautifulSoup(html, "html.parser")
 
             cards = soup.find_all("div", class_="card")
+            scanned += len(cards)
             for card in cards:
                 hdr = card.find("div", class_="card-header")
                 bdy = card.find("div", class_="card-body")
@@ -391,13 +395,14 @@ def fetch_ulssa(today: date) -> Tuple[List[Dict], Optional[str]]:
             errors.append(f"{category}: {e}")
 
     err_msg = "; ".join(errors) if errors else None
-    return matches, err_msg
+    return matches, err_msg, scanned
 
 
-def fetch_ulsbe(today: date) -> Tuple[List[Dict], Optional[str]]:
+def fetch_ulsbe(today: date) -> Tuple[List[Dict], Optional[str], int]:
     """ULS Barcelos / Esposende - Concursos Institucionais."""
     page_url = "https://www.ulsbe.min-saude.pt/2018/01/16/concursos-institucionais/"
     matches = []
+    scanned = 0
     try:
         html = robust_fetch(page_url, is_json=False)
         soup = BeautifulSoup(html, "html.parser")
@@ -409,7 +414,7 @@ def fetch_ulsbe(today: date) -> Tuple[List[Dict], Optional[str]]:
             or soup.body
         )
         if not pz:
-            return [], "Conteúdo da página não encontrado"
+            return [], "Conteúdo da página não encontrado", 0
 
         elements = pz.find_all(["p", "h2", "h3", "h4"])
         current_title = ""
@@ -448,6 +453,7 @@ def fetch_ulsbe(today: date) -> Tuple[List[Dict], Optional[str]]:
         for el in elements:
             t = el.get_text(separator=" ", strip=True)
             if re.match(r'^(procedimento|concurso|reserva|bolsa|manifesta)', t, re.I):
+                scanned += 1
                 if current_title:
                     process_block(current_title, current_block, current_link)
 
@@ -464,12 +470,12 @@ def fetch_ulsbe(today: date) -> Tuple[List[Dict], Optional[str]]:
         if current_title:
             process_block(current_title, current_block, current_link)
 
-        return matches, None
+        return matches, None, scanned
     except Exception as e:
-        return [], str(e)
+        return [], str(e), scanned
 
 
-def fetch_ulsbe_portal(today: date) -> Tuple[List[Dict], Optional[str]]:
+def fetch_ulsbe_portal(today: date) -> Tuple[List[Dict], Optional[str], int]:
     """ULS Barcelos / Esposende - Novo Portal (recrutamento.ulsbe.min-saude.pt)."""
     api_url = "https://recrutamento.ulsbe.min-saude.pt/api/api/PublicMyRecruitment/MyRecruitmentSearchActive"
     base_url = "https://recrutamento.ulsbe.min-saude.pt"
@@ -517,12 +523,12 @@ def fetch_ulsbe_portal(today: date) -> Tuple[List[Dict], Optional[str]]:
                 "link": link,
                 "deadline": dt_end.strftime("%d/%m/%Y") if dt_end else "Em aberto",
             })
-        return matches, None
+        return matches, None, len(results)
     except Exception as e:
-        return [], str(e)
+        return [], str(e), 0
 
 
-def fetch_wp_category(name: str, base_url: str, today: date) -> Tuple[List[Dict], Optional[str]]:
+def fetch_wp_category(name: str, base_url: str, today: date) -> Tuple[List[Dict], Optional[str], int]:
     """ULSM and ULSAM category/profissional/concursos/."""
     url = f"{base_url}/category/profissional/concursos/"
     matches = []
@@ -556,9 +562,9 @@ def fetch_wp_category(name: str, base_url: str, today: date) -> Tuple[List[Dict]
                 "link": link,
                 "deadline": f"Aberto a {dt_open.strftime('%d/%m/%Y')}" if dt_open else "Recente",
             })
-        return matches, None
+        return matches, None, len(articles)
     except Exception as e:
-        return [], str(e)
+        return [], str(e), 0
 
 
 # ---------------------------------------------------------------------------
@@ -657,12 +663,12 @@ def main():
     for name, fetcher in institutions:
         print(f"-> A verificar {name}...")
         try:
-            m, err = fetcher()
+            m, err, total = fetcher()
             if err:
                 print(f"   [AVISO] {name}: {err}")
                 errors[name] = err
             else:
-                print(f"   [OK] {name}: {len(m)} vaga(s) válida(s) encontrada(s)")
+                print(f"   [OK] {name}: {total} lido(s) | {len(m)} vaga(s) válida(s) encontrada(s)")
             all_matches.extend(m)
         except Exception as e:
             print(f"   [ERRO] {name}: {e}")
