@@ -469,6 +469,59 @@ def fetch_ulsbe(today: date) -> Tuple[List[Dict], Optional[str]]:
         return [], str(e)
 
 
+def fetch_ulsbe_portal(today: date) -> Tuple[List[Dict], Optional[str]]:
+    """ULS Barcelos / Esposende - Novo Portal (recrutamento.ulsbe.min-saude.pt)."""
+    api_url = "https://recrutamento.ulsbe.min-saude.pt/api/api/PublicMyRecruitment/MyRecruitmentSearchActive"
+    base_url = "https://recrutamento.ulsbe.min-saude.pt"
+    matches = []
+    try:
+        headers = {
+            **HTTP_HEADERS,
+            "Accept": "application/json, text/plain, */*",
+            "Origin": base_url,
+            "Referer": f"{base_url}/",
+            "Content-Type": "application/json",
+        }
+        r = SESSION.post(
+            api_url,
+            headers=headers,
+            json={"skipCount": 0, "maxResultCount": 100},
+            verify=False,
+            timeout=TIMEOUT,
+        )
+        r.raise_for_status()
+        data = r.json()
+        results = data.get("results", []) if isinstance(data, dict) else []
+
+        for item in results:
+            if not item.get("active", True) or item.get("finished", False):
+                continue
+
+            extra = item.get("myProcedureExtraData") or {}
+            title = (item.get("title") or extra.get("title") or "").strip()
+            career = extra.get("career") or ""
+            category = extra.get("category") or ""
+            if not is_relevant(f"{title} {career} {category}"):
+                continue
+
+            dt_end_raw = item.get("applicationEndDate")
+            dt_end = parse_pt_date(dt_end_raw[:10]) if dt_end_raw else None
+            if dt_end and dt_end < today:
+                continue
+
+            series_id = item.get("seriesId")
+            link = f"{base_url}/pub-recruitment/{series_id}" if series_id else base_url
+            matches.append({
+                "institution": "ULSBE (Portal Recrutamento)",
+                "title": title[:180] or career,
+                "link": link,
+                "deadline": dt_end.strftime("%d/%m/%Y") if dt_end else "Em aberto",
+            })
+        return matches, None
+    except Exception as e:
+        return [], str(e)
+
+
 def fetch_wp_category(name: str, base_url: str, today: date) -> Tuple[List[Dict], Optional[str]]:
     """ULSM and ULSAM category/profissional/concursos/."""
     url = f"{base_url}/category/profissional/concursos/"
@@ -554,7 +607,7 @@ def build_message(matches: List[Dict], errors: Dict[str, str], now: datetime) ->
             lines.append(f"🔗 <a href=\"{m['link']}\">Aceder ao Concurso / Edital</a>\n")
     else:
         lines.append("✅ <b>Sem concursos válidos em aberto esta semana.</b>")
-        lines.append("<i>Foram verificadas as 8 instituições de saúde e não existem vagas ativas com os termos indicados.</i>\n")
+        lines.append("<i>Foram verificadas todas as instituições de saúde e não existem vagas ativas com os termos indicados.</i>\n")
 
     if errors:
         lines.append("⚠️ <b>Avisos de acesso:</b>")
@@ -593,6 +646,7 @@ def main():
         ("ULSPVVC", lambda: fetch_wm_smile("ULSPVVC", "https://recrutamento.ulspvvc.min-saude.pt", today)),
         ("ULSSA", lambda: fetch_ulssa(today)),
         ("ULSBE", lambda: fetch_ulsbe(today)),
+        ("ULSBE (Portal Recrutamento)", lambda: fetch_ulsbe_portal(today)),
         ("ULSM", lambda: fetch_wp_category("ULSM", "https://www.ulsm.min-saude.pt", today)),
         ("ULSAM", lambda: fetch_wp_category("ULSAM", "https://www.ulsam.min-saude.pt", today)),
     ]
